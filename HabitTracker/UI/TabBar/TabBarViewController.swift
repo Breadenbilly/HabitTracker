@@ -8,7 +8,9 @@
 import UIKit
 
 final class TabBarViewController: UITabBarController {
-    
+
+    // MARK: - Lifecycle
+
     override func viewDidLoad() {
         super.viewDidLoad()
         setupView()
@@ -16,37 +18,38 @@ final class TabBarViewController: UITabBarController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-
-        let hasSeenOnboarding = UserDefaults.standard.bool(forKey: "hasSeenOnboarding")
-        if !hasSeenOnboarding {
-            let onboardingContainer = OnboardingContainer()
-            onboardingContainer.modalPresentationStyle = .fullScreen
-            present(onboardingContainer, animated: true)
-        }
+        showOnboardingIfNeeded()
     }
 
+    // MARK: - Setup
+
     private func setupView() {
-        
         let trackerViewController = TrackerViewController()
         let statisticsViewController = StatisticsViewController()
-        
-        let trackerNavigationContoller = UINavigationController(rootViewController: trackerViewController)
-        let statisticsNavigationContoller = UINavigationController(rootViewController: statisticsViewController)
-        
-        trackerNavigationContoller.tabBarItem = UITabBarItem(
-            title: "Tracker",
+
+        let trackerNavigationController = UINavigationController(rootViewController: trackerViewController)
+        let statisticsNavigationController = UINavigationController(rootViewController: statisticsViewController)
+
+        trackerNavigationController.tabBarItem = UITabBarItem(
+            title: NSLocalizedString("Trackers", comment: ""),
             image: UIImage(systemName: "record.circle.fill"),
             tag: 0
         )
-        statisticsViewController.tabBarItem = UITabBarItem(
-            title: "Statistics",
+        statisticsNavigationController.tabBarItem = UITabBarItem(
+            title: NSLocalizedString("Statistics", comment: ""),
             image: UIImage(systemName: "hare.fill"),
             tag: 1
         )
 
-        
-        viewControllers = [trackerNavigationContoller, statisticsNavigationContoller]
-        
-    
+        viewControllers = [trackerNavigationController, statisticsNavigationController]
+    }
+
+    // MARK: - Private
+
+    private func showOnboardingIfNeeded() {
+        guard !UserDefaults.standard.bool(forKey: "hasSeenOnboarding") else { return }
+        let onboardingContainer = OnboardingContainer()
+        onboardingContainer.modalPresentationStyle = .fullScreen
+        present(onboardingContainer, animated: true)
     }
 }

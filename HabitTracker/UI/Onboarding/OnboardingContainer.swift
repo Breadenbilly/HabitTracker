@@ -8,7 +8,7 @@
 import UIKit
 import SnapKit
 
-final class OnboardingContainer: UIPageViewController, UIPageViewControllerDataSource, UIPageViewControllerDelegate {
+final class OnboardingContainer: UIPageViewController {
 
     private var pageControl = UIPageControl()
 
@@ -16,7 +16,15 @@ final class OnboardingContainer: UIPageViewController, UIPageViewControllerDataS
         OnboardingViewController(title: NSLocalizedString("Track only what you want", comment: ""), imageName: "OnboardingBlue"),
         OnboardingViewController(title: NSLocalizedString("Even if its not yoga", comment: ""), imageName: "OnboardingRed")
     ]
-    
+
+    init() {
+        super.init(transitionStyle: .scroll, navigationOrientation: .horizontal, options: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .white
@@ -29,23 +37,18 @@ final class OnboardingContainer: UIPageViewController, UIPageViewControllerDataS
         pageControl.currentPageIndicatorTintColor = .black
         setupConstraints()
     }
-    
-    init() {
-        super.init(transitionStyle: .scroll, navigationOrientation: .horizontal, options: nil)
-    }
-    
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
 
-    func setupConstraints() {
+    private func setupConstraints() {
         view.addSubview(pageControl)
-        pageControl.snp.makeConstraints { (make) in
+        pageControl.snp.makeConstraints { make in
             make.bottom.equalTo(view.safeAreaLayoutGuide).offset(-120)
             make.centerX.equalToSuperview()
         }
     }
+}
 
+// MARK: - UIPageViewControllerDataSource
+extension OnboardingContainer: UIPageViewControllerDataSource {
     func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController? {
         guard let index = pages.firstIndex(of: viewController) else {
             return nil
@@ -58,9 +61,9 @@ final class OnboardingContainer: UIPageViewController, UIPageViewControllerDataS
         }
         return pages[previousIndex]
     }
-    
+
     func pageViewController(_ pageViewController: UIPageViewController, viewControllerAfter viewController: UIViewController) -> UIViewController? {
-        
+
         guard let index = pages.firstIndex(of: viewController) else {
             return nil
         }
@@ -71,6 +74,10 @@ final class OnboardingContainer: UIPageViewController, UIPageViewControllerDataS
         }
         return pages[nextIndex]
     }
+}
+
+// MARK: - UIPageViewControllerDelegate
+extension OnboardingContainer: UIPageViewControllerDelegate {
     func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool, previousViewControllers: [UIViewController], transitionCompleted completed: Bool) {
         guard
             completed,

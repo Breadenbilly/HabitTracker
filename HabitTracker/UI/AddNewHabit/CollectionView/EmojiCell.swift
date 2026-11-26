@@ -27,7 +27,6 @@ final class EmojiCell: UICollectionViewCell {
         return selectedView
     }()
 
-
     override var isSelected: Bool {
         didSet {
             selectedView.isHidden = !isSelected
@@ -57,5 +56,4 @@ final class EmojiCell: UICollectionViewCell {
     func configure(with emoji: String) {
         label.text = emoji
     }
-
 }

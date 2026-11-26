@@ -13,11 +13,11 @@ final class ColorCell: UICollectionViewCell {
     static let reuseIdentifier = "ColorCell"
 
     private let colorView: UIView = {
-        let colorLabel = UIView()
-        colorLabel.layer.cornerRadius = 8
-        colorLabel.layer.borderColor = UIColor.white.cgColor
-        colorLabel.layer.borderWidth = 3
-        return colorLabel
+        let view = UIView()
+        view.layer.cornerRadius = 8
+        view.layer.borderColor = UIColor.white.cgColor
+        view.layer.borderWidth = 3
+        return view
     }()
 
     private let selectedView: UIView = {
@@ -61,7 +61,6 @@ final class ColorCell: UICollectionViewCell {
 
 extension UIColor {
     convenience init?(hex: String) {
-
         var hexFormatted = hex.trimmingCharacters(in: .whitespacesAndNewlines)
         hexFormatted = hexFormatted.replacingOccurrences(of: "#", with: "")
 

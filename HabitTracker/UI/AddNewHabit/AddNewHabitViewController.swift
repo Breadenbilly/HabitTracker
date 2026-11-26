@@ -9,34 +9,29 @@
 import UIKit
 import SnapKit
 
-final class AddNewHabitViewController: UIViewController,
-                                       UITextFieldDelegate,
-                                       UICollectionViewDataSource,
-                                       UICollectionViewDelegateFlowLayout {
+final class AddNewHabitViewController: UIViewController {
 
+    // MARK: - Properties
     var editingTracker: TrackerVM?
+    var onTrackerCreated: (() -> Void)?
 
     private var didApplyInitialSelection = false
+    private var selectedEmojiIndexPath: IndexPath?
+    private var selectedColorIndexPath: IndexPath?
 
     private var errorLabelHeightConstraint: Constraint?
     private var daysCountLabelHeightConstraint: Constraint?
     private var daysCountLabelTopConstraint: Constraint?
 
-    private let addNewHabitViewModel = AddNewHabitViewModel()
+    private let viewModel: AddNewHabitViewModelProtocol = AddNewHabitViewModel()
 
-    let colors = ["#FD4C49", "#FF881E", "#007BFA", "#6E44FE", "#33CF69", "#E66DD4", "#F9D4D4", "#34A7FE", "#46E69D", "#35347C", "#FF674D", "#FF99CC", "#F6C48B", "#7994F5", "#832CF1", "#AD56DA", "#8D72E6", "#2FD058"]
-
-    var selectedColor: String?
-
-    var selectedColorIndexPath: IndexPath?
+    let colors = ["#FD4C49", "#FF881E", "#007BFA", "#6E44FE", "#33CF69", "#E66DD4",
+                  "#F9D4D4", "#34A7FE", "#46E69D", "#35347C", "#FF674D", "#FF99CC",
+                  "#F6C48B", "#7994F5", "#832CF1", "#AD56DA", "#8D72E6", "#2FD058"]
 
     let emojis = ["🙂","😻","🌺","🐶","❤️","😱","😇","😡","🥶","🤔","🙌","🍔","🥦","🏓","🥇","🎸","🏝","😪"]
 
-    var selectedEmoji: String?
-
-    var selectedEmojiIndexPath: IndexPath?
-
-    var onTrackerCreated: (() -> Void)?
+    // MARK: - UI Components
 
     private lazy var scrollView: UIScrollView = {
         let scrollView = UIScrollView()
@@ -84,7 +79,7 @@ final class AddNewHabitViewController: UIViewController,
         return separator
     }()
 
-    // MARK: - Stacks: Category
+    // MARK: - Category Stack
 
     private lazy var categoryLabel: UILabel = {
         let label = UILabel()
@@ -131,7 +126,7 @@ final class AddNewHabitViewController: UIViewController,
         return stackView
     }()
 
-    // MARK: - Stacks: Schedule
+    // MARK: - Schedule Stack
 
     private lazy var scheduleLabel: UILabel = {
         let label = UILabel()
@@ -177,7 +172,8 @@ final class AddNewHabitViewController: UIViewController,
         stackView.alignment = .fill
         return stackView
     }()
-    // MARK: - Emoji
+
+    // MARK: - Emoji Collection
 
     private(set) lazy var emojiCollectionView: UICollectionView = {
         let layout = UICollectionViewFlowLayout()
@@ -198,7 +194,7 @@ final class AddNewHabitViewController: UIViewController,
         return collectionView
     }()
 
-    // MARK: - Stacks : Colors
+    // MARK: - Color Collection
 
     private(set) lazy var colorCollectionView: UICollectionView = {
         let layout = UICollectionViewFlowLayout()
@@ -218,7 +214,8 @@ final class AddNewHabitViewController: UIViewController,
         )
         return collectionView
     }()
-    // MARK: - Stacks: Bottom
+
+    // MARK: - Bottom Stack
 
     private lazy var finalStackView: UIStackView = {
         let stackView = UIStackView()
@@ -254,15 +251,6 @@ final class AddNewHabitViewController: UIViewController,
         return button
     }()
 
-    // MARK: - Init
-    init() {
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
     // MARK: - Lifecycle
 
     override func viewDidLoad() {
@@ -271,19 +259,13 @@ final class AddNewHabitViewController: UIViewController,
         textField.delegate = self
         title = NSLocalizedString("New habit", comment: "")
         navigationItem.largeTitleDisplayMode = .never
-        addNewHabitViewModel.onSelectedDaysChanged = { [weak self] days in
-            self?.updateScheduleLabel(selectedDays: days)
-            self?.validateForm()
-        }
-        addNewHabitViewModel.onSelectedCategoryChanged = { [weak self] category in
-            self?.updateCategoryLabel(selectedCategory: category)
-            self?.validateForm()
-        }
+
         setupConstraints()
         setupGestures()
+        bindViewModel()
+
         updateScheduleLabel(selectedDays: [])
         updateCategoryLabel(selectedCategory: nil)
-
         cancelButton.addTarget(self, action: #selector(cancelButtonTapped), for: .touchUpInside)
 
         if let tracker = editingTracker {
@@ -292,11 +274,39 @@ final class AddNewHabitViewController: UIViewController,
             prefillForm(with: tracker)
             daysCountLabel.isHidden = false
             daysCountLabelHeightConstraint?.deactivate()
-            let days = RecordStore.shared.completedDaysCount(for: tracker.id)
-            daysCountLabel.text = String(format: NSLocalizedString("%d days", comment: ""), days)
+            let days = viewModel.completedDaysCount(for: tracker.id)
+            daysCountLabel.text = String(format: NSLocalizedString("days_count", comment: ""), days)
         }
     }
-    
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !didApplyInitialSelection, editingTracker != nil else { return }
+        didApplyInitialSelection = true
+
+        if let emojiIndexPath = selectedEmojiIndexPath {
+            emojiCollectionView.selectItem(at: emojiIndexPath, animated: false, scrollPosition: [])
+        }
+        if let colorIndexPath = selectedColorIndexPath {
+            colorCollectionView.selectItem(at: colorIndexPath, animated: false, scrollPosition: [])
+        }
+    }
+
+    // MARK: - Setup
+
+    private func bindViewModel() {
+        viewModel.onSelectedDaysChanged = { [weak self] days in
+            self?.updateScheduleLabel(selectedDays: days)
+        }
+        viewModel.onSelectedCategoryChanged = { [weak self] category in
+            self?.updateCategoryLabel(selectedCategory: category)
+        }
+        viewModel.onValidationChanged = { [weak self] isValid in
+            self?.createButton.isEnabled = isValid
+            self?.createButton.backgroundColor = isValid ? .label : .systemGray
+        }
+    }
+
     private func setupGestures() {
         categoryFinalStackView.isUserInteractionEnabled = true
         let categoryTap = UITapGestureRecognizer(target: self, action: #selector(categoryTapped))
@@ -305,33 +315,14 @@ final class AddNewHabitViewController: UIViewController,
         scheduleLabelStackView.isUserInteractionEnabled = true
         let scheduleTap = UITapGestureRecognizer(target: self, action: #selector(scheduleTapped))
         scheduleLabelStackView.addGestureRecognizer(scheduleTap)
-    }
 
-    @objc private func categoryTapped() {
-        let vc = CategorySelectionViewController()
-
-        vc.onCategoryPicked = { [weak self] category in
-            self?.addNewHabitViewModel.setSelectedCategory(category)
-        }
-
-        navigationController?.pushViewController(vc, animated: true)
-    }
-
-    @objc private func scheduleTapped() {
-        let vc = ScheduleSelectionViewController()
-        vc.preselectedDays = addNewHabitViewModel.selectedDays
-
-        vc.onDone = { [weak self] days in
-            self?.addNewHabitViewModel.setSelectedDays(days)
-        }
-        navigationController?.pushViewController(vc, animated: true)
+        setupHideKeyboardOnTap()
     }
 
     private func setupConstraints() {
-
         view.addSubview(scrollView)
         scrollView.snp.makeConstraints { make in
-            make.top.bottom.leading.trailing.equalTo(view)
+            make.edges.equalTo(view)
         }
 
         scrollView.contentLayoutGuide.snp.makeConstraints { make in
@@ -344,6 +335,7 @@ final class AddNewHabitViewController: UIViewController,
             make.centerX.equalTo(scrollView.contentLayoutGuide)
             daysCountLabelHeightConstraint = make.height.equalTo(0).constraint
         }
+
         scrollView.addSubview(textFieldView)
         textFieldView.snp.makeConstraints { make in
             make.leading.trailing.equalTo(scrollView.contentLayoutGuide).inset(16)
@@ -377,9 +369,8 @@ final class AddNewHabitViewController: UIViewController,
         categoryFinalStackView.addArrangedSubview(categoryImageView)
 
         categoryImageView.snp.makeConstraints { make in
-            make.width.height.equalTo(24)
+            make.width.equalTo(24)
         }
-
         categoryValueLabel.snp.makeConstraints { make in
             make.top.equalTo(categoryLabel).offset(24)
         }
@@ -390,9 +381,9 @@ final class AddNewHabitViewController: UIViewController,
         scheduleFinalStackView.addArrangedSubview(scheduleImageView)
 
         scheduleImageView.snp.makeConstraints { make in
-            make.width.height.equalTo(24)
-        }
+            make.width.equalTo(24)
 
+        }
         scheduleValueLabel.snp.makeConstraints { make in
             make.top.equalTo(scheduleLabel).offset(24)
         }
@@ -408,21 +399,19 @@ final class AddNewHabitViewController: UIViewController,
         }
 
         scrollView.addSubview(emojiCollectionView)
-
         emojiCollectionView.snp.makeConstraints { make in
             make.top.equalTo(finalStackView.snp.bottom).offset(24)
             make.leading.trailing.equalTo(scrollView.contentLayoutGuide).inset(18)
             make.height.equalTo(230)
-
         }
-        scrollView.addSubview(colorCollectionView)
 
+        scrollView.addSubview(colorCollectionView)
         colorCollectionView.snp.makeConstraints { make in
             make.top.equalTo(emojiCollectionView.snp.bottom).offset(24)
             make.leading.trailing.equalTo(scrollView.contentLayoutGuide).inset(18)
             make.height.equalTo(230)
-
         }
+
         scrollView.addSubview(cancelButton)
         scrollView.addSubview(createButton)
 
@@ -443,31 +432,53 @@ final class AddNewHabitViewController: UIViewController,
         }
     }
 
-    func textField(_ textField: UITextField,
-                   shouldChangeCharactersIn range: NSRange,
-                   replacementString string: String) -> Bool {
+    // MARK: - Actions
 
-        let currentText = textField.text ?? ""
-        let updatedText = (currentText as NSString).replacingCharacters(in: range, with: string)
+    @objc private func categoryTapped() {
+        let vc = CategorySelectionViewController()
+        vc.onCategoryPicked = { [weak self] category in
+            self?.viewModel.setSelectedCategory(category)
+        }
+        navigationController?.pushViewController(vc, animated: true)
+    }
 
-        if updatedText.count > 38 {
-            setErrorVisible(true)
-            return false
-        } else {
-            setErrorVisible(false)
-            return true
+    @objc private func scheduleTapped() {
+        let vc = ScheduleSelectionViewController()
+        vc.preselectedDays = viewModel.selectedDays
+        vc.onDone = { [weak self] days in
+            self?.viewModel.setSelectedDays(days)
+        }
+        navigationController?.pushViewController(vc, animated: true)
+    }
+
+    @objc private func cancelButtonTapped() {
+        dismiss(animated: true)
+    }
+
+    @objc private func createButtonTapped() {
+        viewModel.title = textField.text?.trimmingCharacters(in: .whitespaces) ?? ""
+        viewModel.saveTracker(editingID: editingTracker?.id)
+        dismiss(animated: true) { [weak self] in
+            self?.onTrackerCreated?()
         }
     }
 
+    @objc private func textFieldDidChange() {
+        viewModel.title = textField.text ?? ""
+        if (textField.text ?? "").count <= 38 {
+            setErrorVisible(false)
+        }
+    }
+
+    // MARK: - Helpers
+
     private func setErrorVisible(_ isVisible: Bool) {
         errorLabel.isHidden = !isVisible
-
         if isVisible {
-            errorLabelHeightConstraint?.deactivate()   // пусть label сам возьмёт высоту
+            errorLabelHeightConstraint?.deactivate()
         } else {
-            errorLabelHeightConstraint?.activate()     // высота 0
+            errorLabelHeightConstraint?.activate()
         }
-
         UIView.animate(withDuration: 0.2) {
             self.view.layoutIfNeeded()
         }
@@ -482,17 +493,14 @@ final class AddNewHabitViewController: UIViewController,
             if selectedDays.count == Weekday.allCases.count {
                 scheduleValueLabel.text = NSLocalizedString("Every day", comment: "")
             } else {
-                let text = selectedDays
+                scheduleValueLabel.text = selectedDays
                     .sorted { $0.rawValue < $1.rawValue }
                     .map { $0.shortTitle }
                     .joined(separator: ", ")
-                scheduleValueLabel.text = text
             }
-
             scheduleLabelStackView.insertArrangedSubview(scheduleValueLabel, at: 1)
             scheduleValueLabel.isHidden = false
         }
-
     }
 
     private func updateCategoryLabel(selectedCategory: CategoryVM?) {
@@ -500,91 +508,129 @@ final class AddNewHabitViewController: UIViewController,
         categoryValueLabel.isHidden = (selectedCategory == nil)
     }
 
-    @objc private func textFieldDidChange() {
-        if (textField.text ?? "").count <= 38 {
-            setErrorVisible(false)
-        }
-        validateForm()
-    }
-
-    func validateForm() {
-        let hasTitle = !(textField.text?.trimmingCharacters(in: .whitespaces).isEmpty ?? true)
-        let hasCategory = addNewHabitViewModel.selectedCategory != nil
-        let hasSchedule = !addNewHabitViewModel.selectedDays.isEmpty
-        let hasEmoji = selectedEmoji != nil
-        let hasColor = selectedColor != nil
-        let isValid = hasTitle && hasCategory && hasSchedule && hasEmoji && hasColor
-
-        createButton.isEnabled = isValid
-        createButton.backgroundColor = isValid ? .label : .systemGray
-    }
-
     private func prefillForm(with tracker: TrackerVM) {
-        textField.text = tracker.title
+        viewModel.prefillForm(with: tracker)
+        textField.text = viewModel.title
 
         if let emojiIndex = emojis.firstIndex(of: tracker.emoji) {
-            selectedEmoji = tracker.emoji
             selectedEmojiIndexPath = IndexPath(item: emojiIndex, section: 0)
         }
-
         if let colorIndex = colors.firstIndex(of: tracker.color) {
-            selectedColor = tracker.color
             selectedColorIndexPath = IndexPath(item: colorIndex, section: 0)
         }
-
-        addNewHabitViewModel.setSelectedDays(tracker.schedule)
-
-        if let categoryID = tracker.categoryID,
-           let category = CategoryStore.shared.fetchCategory(by: categoryID) {
-            addNewHabitViewModel.setSelectedCategory(category)
-        }
-
-        validateForm()
     }
+}
 
-    @objc private func cancelButtonTapped() {
-        dismiss(animated: true)
-    }
-
-    @objc private func createButtonTapped() {
-        guard let title = textField.text?.trimmingCharacters(in: .whitespaces),
-              !title.isEmpty,
-              let category = addNewHabitViewModel.selectedCategory,
-              let emoji = selectedEmoji,
-              let color = selectedColor else { return }
-
-        let tracker = TrackerVM(
-            id: editingTracker?.id ?? UUID(),  // сохраняем id при редактировании
-            title: title,
-            emoji: emoji,
-            color: color,
-            categoryID: category.id,
-            schedule: addNewHabitViewModel.selectedDays
-        )
-
-        if editingTracker != nil {
-            TrackerStore.shared.updateTracker(tracker, categoryID: category.id)
+// MARK: - UITextFieldDelegate
+extension AddNewHabitViewController: UITextFieldDelegate {
+    func textField(_ textField: UITextField,
+                   shouldChangeCharactersIn range: NSRange,
+                   replacementString string: String) -> Bool {
+        let currentText = textField.text ?? ""
+        let updatedText = (currentText as NSString).replacingCharacters(in: range, with: string)
+        if updatedText.count > 38 {
+            setErrorVisible(true)
+            return false
         } else {
-            TrackerStore.shared.createTracker(tracker, categoryID: category.id)
+            setErrorVisible(false)
+            return true
+        }
+    }
+}
+
+// MARK: - UICollectionViewDataSource & UICollectionViewDelegateFlowLayout
+extension AddNewHabitViewController: UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+    // размер хедера (либо 28 для цвета или эмодзи либо никакой)
+    func collectionView(_ collectionView: UICollectionView,
+                        layout collectionViewLayout: UICollectionViewLayout,
+                        referenceSizeForHeaderInSection section: Int) -> CGSize {
+        guard collectionView === emojiCollectionView || collectionView === colorCollectionView else { return .zero }
+        return CGSize(width: collectionView.bounds.width, height: 28)
+    }
+    // создает элемент для коллеции  либо хедер либо футер. сначала выбираем что создаем. потом для какой коллекции какой хедер. Возвращаем пустой реюзабл вью если не проходит ни одну из идентификаций
+    func collectionView(_ collectionView: UICollectionView,
+                        viewForSupplementaryElementOfKind kind: String,
+                        at indexPath: IndexPath) -> UICollectionReusableView {
+
+        guard kind == UICollectionView.elementKindSectionHeader else {
+            return UICollectionReusableView()
         }
 
-        onTrackerCreated?()
-        dismiss(animated: true)
+        let header = collectionView.dequeueReusableSupplementaryView(
+            ofKind: kind,
+            withReuseIdentifier: "CollectionViewHeader",
+            for: indexPath
+        ) as! CollectionViewHeader
+
+        let title: String
+        if collectionView === emojiCollectionView {
+            title = "Emoji"
+        } else {
+            title = NSLocalizedString("Color", comment: "")
+        }
+
+        header.configure(title: title)
+        return header
+    }
+// отступ для коллеции. в нашем случае един для всего
+    func collectionView(_ collectionView: UICollectionView,
+                        layout collectionViewLayout: UICollectionViewLayout,
+                        insetForSectionAt section: Int) -> UIEdgeInsets {
+        UIEdgeInsets(top: 24, left: 10, bottom: 0, right: 10)
+    }
+// размер каждой ячейки
+    func collectionView(_ collectionView: UICollectionView,
+                        layout collectionViewLayout: UICollectionViewLayout,
+                        sizeForItemAt indexPath: IndexPath) -> CGSize {
+            return CGSize(width: 52, height: 52)
+    }
+// количество ячеек в коллекциях. Можно улучшить. как?
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        if collectionView === emojiCollectionView {
+            return emojis.count
+        } else if collectionView === colorCollectionView {
+            return colors.count
+        } else {fatalError("Unexpected collectionView") }
+    }
+// выбор ячейки из созданной
+    func collectionView(_ collectionView: UICollectionView,
+                        cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        if collectionView === emojiCollectionView {
+            let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: EmojiCell.reuseIdentifier,
+                for: indexPath
+            ) as! EmojiCell
+            let emoji = emojis[indexPath.item]
+            cell.configure(with: emoji)
+            return cell
+        } else if collectionView === colorCollectionView {
+            let cell = collectionView.dequeueReusableCell(
+                withReuseIdentifier: ColorCell.reuseIdentifier,
+                for: indexPath
+            ) as! ColorCell
+            let color = colors[indexPath.item]
+
+            cell.configure(with: color)
+            return cell
+        }
+        else { fatalError("Unexpected collectionView")}
     }
 
-    override func viewDidAppear(_ animated: Bool) {
-        super.viewDidAppear(animated)
-
-        guard !didApplyInitialSelection, editingTracker != nil else { return }
-        didApplyInitialSelection = true
-
-        if let emojiIndexPath = selectedEmojiIndexPath {
-            emojiCollectionView.selectItem(at: emojiIndexPath, animated: false, scrollPosition: [])
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        if collectionView === emojiCollectionView {
+            selectedEmojiIndexPath = indexPath
+            viewModel.setSelectedEmoji(emojis[indexPath.item])
+        } else if collectionView === colorCollectionView {
+            selectedColorIndexPath = indexPath
+            viewModel.setSelectedColor(colors[indexPath.item])
+        } else {
+            fatalError("Unexpected collectionView")
         }
-
-        if let colorIndexPath = selectedColorIndexPath {
-            colorCollectionView.selectItem(at: colorIndexPath, animated: false, scrollPosition: [])
-        }
+    }
+}
+extension AddNewHabitViewController: UIGestureRecognizerDelegate {
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        return !(touch.view is UITextField || touch.view is UITextView)
     }
 }
 

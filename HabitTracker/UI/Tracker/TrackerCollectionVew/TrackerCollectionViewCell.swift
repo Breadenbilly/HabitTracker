@@ -8,20 +8,20 @@ import SnapKit
 import UIKit
 
 final class TrackerCollectionViewCell: UICollectionViewCell {
-    
+
     static let reuseIdentifier: String = "TrackerCollectionViewCell"
 
     var onPlusTap: (() -> Void)?
 
     private var isCompleted = false
 
-    /*private*/ let containerView: UIView = {
+    let containerView: UIView = {
         let containerView = UIView()
         containerView.backgroundColor = .systemGreen
         containerView.layer.cornerRadius = 16
         return containerView
     }()
-    
+
     private let emojiBackgroundLabel: UILabel = {
         let label = UILabel()
         label.backgroundColor = UIColor.white.withAlphaComponent(0.25)
@@ -29,7 +29,7 @@ final class TrackerCollectionViewCell: UICollectionViewCell {
         label.clipsToBounds = true
         return label
     }()
-    
+
     private let emojiLabel: UILabel = {
         let label = UILabel()
         label.font = UIFont.systemFont(ofSize: 13)
@@ -55,7 +55,7 @@ final class TrackerCollectionViewCell: UICollectionViewCell {
         label.text = ""
         return label
     }()
-    
+
     private let daysLabel: UILabel = {
         let label = UILabel()
         label.textAlignment = .left
@@ -64,7 +64,7 @@ final class TrackerCollectionViewCell: UICollectionViewCell {
         label.text = "0"
         return label
     }()
-    
+
     private let plusButton: UIButton = {
         let button = UIButton(type: .system)
         let configure = UIImage.SymbolConfiguration(pointSize: 10, weight: .medium)
@@ -75,18 +75,18 @@ final class TrackerCollectionViewCell: UICollectionViewCell {
         button.clipsToBounds = true
         return button
     }()
-    
+
     override init(frame: CGRect) {
-            super.init(frame: frame)
+        super.init(frame: frame)
         plusButton.addTarget(self, action: #selector(plusButtonTapped), for: .touchUpInside)
         setupConstraints()
-        }
-        
+    }
+
     required init?(coder: NSCoder) {
-            fatalError("init(coder:) has not been implemented")
-        }
-        
-   private func setupConstraints() {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    private func setupConstraints() {
         contentView.addSubview(containerView)
         containerView.addSubview(emojiBackgroundLabel)
         containerView.addSubview(pinImageView)
@@ -95,31 +95,31 @@ final class TrackerCollectionViewCell: UICollectionViewCell {
         contentView.addSubview(daysLabel)
         contentView.addSubview(plusButton)
 
-       containerView.snp.makeConstraints { make in
-                   make.top.leading.trailing.equalToSuperview()
-                   make.height.equalTo(90)
-               }
-        
+        containerView.snp.makeConstraints { make in
+            make.top.leading.trailing.equalToSuperview()
+            make.height.equalTo(90)
+        }
+
         emojiBackgroundLabel.snp.makeConstraints { make in
             make.height.width.equalTo(24)
             make.leading.top.equalTo(containerView).inset(12)
         }
-        
+
         emojiLabel.snp.makeConstraints { make in
             make.center.equalTo(emojiBackgroundLabel)
             make.height.equalTo(16)
         }
 
         pinImageView.snp.makeConstraints { make in
-           make.top.equalTo(containerView).inset(12)
-           make.trailing.equalTo(containerView).inset(12)
-           make.width.height.equalTo(16)
+            make.top.equalTo(containerView).inset(12)
+            make.trailing.equalTo(containerView).inset(12)
+            make.width.height.equalTo(16)
         }
 
         titleLabel.snp.makeConstraints { make in
             make.leading.bottom.trailing.equalTo(containerView).inset(12)
         }
-        
+
         daysLabel.snp.makeConstraints { make in
             make.top.equalTo(containerView.snp.bottom).offset(18)
             make.left.equalTo(containerView).offset(12)
@@ -130,7 +130,7 @@ final class TrackerCollectionViewCell: UICollectionViewCell {
             make.top.equalTo(containerView.snp.bottom).offset(8)
             make.trailing.equalTo(containerView.snp.trailing).offset(-12)
         }
-        
+
     }
 
     @objc private func plusButtonTapped() {
@@ -179,13 +179,13 @@ final class TrackerCollectionViewCell: UICollectionViewCell {
     ) {
         emojiLabel.text = emoji
         titleLabel.text = title
-        daysLabel.text = "\(days) дней"
+        daysLabel.text = String(format: NSLocalizedString("days_count", comment: ""), days)
         containerView.backgroundColor = color
         plusButton.backgroundColor = color
-        pinImageView.isHidden = !isPinned 
+        pinImageView.isHidden = !isPinned
 
         self.isCompleted = isCompleted
         updatePlusButton(animated: false)
     }
-    }
+}
 

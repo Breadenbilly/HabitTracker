@@ -7,6 +7,15 @@
 
 import Foundation
 
-class AddNewCategoryViewModel {
-    
+final class AddNewCategoryViewModel: AddNewCategoryViewModelProtocol {
+
+    // MARK: - Actions
+    func createCategory(title: String) {
+        let category = CategoryVM(id: UUID(), title: title)
+        CategoryStore.shared.createCategory(category)
+    }
+
+    func updateCategory(_ category: CategoryVM, newTitle: String) {
+        CategoryStore.shared.updateCategory(id: category.id, newTitle: newTitle)
+    }
 }

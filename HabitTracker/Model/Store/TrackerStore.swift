@@ -4,18 +4,28 @@
 //
 //  Created by Timur Mamedov on 12.11.2025.
 //
+
 import CoreData
-import UIKit
 
 final class TrackerStore: NSObject, NSFetchedResultsControllerDelegate {
 
     static let shared = TrackerStore()
+    private override init() {}
 
-    var context: NSManagedObjectContext {
+    var onDataChanged: (() -> Void)?
+
+    var currentDate: Date = Date()
+
+    private var activeFilter: TrackerFilter = .all
+    private var filterDate: Date = Date()
+    private var searchText: String = ""
+
+    private var context: NSManagedObjectContext {
         CoreDataManager.shared.persistentContainer.viewContext
     }
 
     lazy var fetchedResultsController: NSFetchedResultsController<TrackerCD> = {
+
         let fetchRequest: NSFetchRequest<TrackerCD> = TrackerCD.fetchRequest()
 
         fetchRequest.sortDescriptors = [
@@ -24,38 +34,52 @@ final class TrackerStore: NSObject, NSFetchedResultsControllerDelegate {
             NSSortDescriptor(key: "title", ascending: true)
         ]
 
-        let fetchedResultsController = NSFetchedResultsController(
+        let frc = NSFetchedResultsController(
             fetchRequest: fetchRequest,
             managedObjectContext: context,
             sectionNameKeyPath: "sectionIdentifier",
             cacheName: nil
         )
-
-        fetchedResultsController.delegate = self
+        frc.delegate = self
 
         do {
-            try fetchedResultsController.performFetch()
+            try frc.performFetch()
         } catch {
-            print("Failed to fetch trackers: \(error.localizedDescription)")
+            print("TrackerStore: failed to fetch — \(error.localizedDescription)")
         }
-
-        return fetchedResultsController
+        return frc
     }()
 
-    func sectionsCount() -> Int {
-        fetchedResultsController.sections?.count ?? 0
-    }
-
-    func trackersCount() -> Int {
-        fetchedResultsController.fetchedObjects?.count ?? 0
-    }
+//    //Эта функция не используется нигде!!!
+//    func applyWeekdayFilter(weekday: Int) {
+//        fetchedResultsController.fetchRequest.predicate = NSPredicate(format: "schedule = %@", weekday as CVarArg )
+//        do {
+//            try fetchedResultsController.performFetch()
+//        } catch {
+//            print("TrackerStore: failed to fetch — \(error.localizedDescription)")
+//        }
+//
+//    }
 
     func fetchTrackers() -> [TrackerVM] {
-        guard let objects = fetchedResultsController.fetchedObjects else { return [] }
+        fetchedResultsController.fetchedObjects?.compactMap { trackerCD in
+            guard let id = trackerCD.id else { return nil }
+            return TrackerVM(
+                id: id,
+                title: trackerCD.title ?? "",
+                emoji: trackerCD.emoji ?? "",
+                color: trackerCD.color ?? "",
+                categoryID: trackerCD.category?.id,
+                schedule: (trackerCD.schedule as? [Int])?.compactMap { Weekday(rawValue: $0) } ?? []
+            )
+        } ?? []
+    }
 
+    func fetchAllTrackers() -> [TrackerVM] {
+        let request: NSFetchRequest<TrackerCD> = TrackerCD.fetchRequest()
+        let objects = (try? context.fetch(request)) ?? []
         return objects.compactMap { trackerCD in
             guard let id = trackerCD.id else { return nil }
-
             return TrackerVM(
                 id: id,
                 title: trackerCD.title ?? "",
@@ -67,20 +91,38 @@ final class TrackerStore: NSObject, NSFetchedResultsControllerDelegate {
         }
     }
 
-    func fetchTrackerWithIndexPath(_ indexPath: IndexPath) -> TrackerVM {
-        let trackerCD = fetchedResultsController.object(at: indexPath)
-        guard let id = trackerCD.id else { fatalError("TrackerCD.id is missing") }
+    func fetchTrackerCD(id: UUID) -> TrackerCD? {
+        fetchedResultsController.fetchedObjects?.first(where: { $0.id == id }) /*?? nil*/
+    }
 
-        let schedule = (trackerCD.schedule as? [Int])?.compactMap { Weekday(rawValue: $0) } ?? []
+        // упростить!
+    func trackersForCurrentDate() -> [(categoryName: String, trackers: [TrackerVM])] {
+        let calendarWeekday = Calendar.current.component(.weekday, from: currentDate)
+        let weekdayIndex = (calendarWeekday + 5) % 7
 
-        return TrackerVM(
-            id: id,
-            title: trackerCD.title ?? "",
-            emoji: trackerCD.emoji ?? "",
-            color: trackerCD.color ?? "",
-            categoryID: trackerCD.category?.id,
-            schedule: schedule
-        )
+        let filtered = fetchTrackers().filter {
+            $0.schedule.map { $0.rawValue }.contains(weekdayIndex)
+        }
+
+        let pinned = filtered.filter { isTrackerPinned(id: $0.id) }
+        let unpinned = filtered.filter { !isTrackerPinned(id: $0.id) }
+
+        var groups: [(categoryName: String, trackers: [TrackerVM])] = []
+
+        if !pinned.isEmpty {
+            groups.append((NSLocalizedString("Pinned", comment: ""), pinned))
+        }
+
+        for tracker in unpinned {
+            let categoryTitle = fetchTrackerCD(id: tracker.id)?.category?.title ?? ""
+            if let index = groups.firstIndex(where: { $0.categoryName == categoryTitle }) {
+                groups[index].trackers.append(tracker)
+            } else {
+                groups.append((categoryTitle, [tracker]))
+            }
+        }
+
+        return groups
     }
 
     @discardableResult
@@ -92,137 +134,138 @@ final class TrackerStore: NSObject, NSFetchedResultsControllerDelegate {
         trackerCD.color = vm.color
         trackerCD.schedule = vm.schedule.map { $0.rawValue } as NSArray
 
-        let fetchRequest: NSFetchRequest<CategoryCD> = CategoryCD.fetchRequest()
-        fetchRequest.predicate = NSPredicate(format: "id == %@", categoryID as CVarArg)
-        fetchRequest.fetchLimit = 1
-
-        do {
-            guard let category = try context.fetch(fetchRequest).first else {
-                context.delete(trackerCD)
-                print("Category not found")
-                return false
-            }
-
-            trackerCD.category = category
-            try context.save()
-            return true
-        } catch {
+        guard let category = fetchCategoryCD(by: categoryID) else {
             context.delete(trackerCD)
-            print("Failed to create tracker: \(error.localizedDescription)")
+            print("TrackerStore: category not found")
             return false
         }
+
+        trackerCD.category = category
+        return save()
+    }
+
+    @discardableResult
+    func updateTracker(_ vm: TrackerVM, categoryID: UUID) -> Bool {
+        guard let trackerCD = fetchTrackerCD(id: vm.id),
+              let category = fetchCategoryCD(by: categoryID) else { return false }
+
+        trackerCD.title = vm.title
+        trackerCD.emoji = vm.emoji
+        trackerCD.color = vm.color
+        trackerCD.category = category
+        trackerCD.schedule = vm.schedule.map { $0.rawValue } as NSArray
+        return save()
     }
 
     func deleteTracker(id: UUID) {
-        let request: NSFetchRequest<TrackerCD> = TrackerCD.fetchRequest()
-        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-        request.fetchLimit = 1
-
-        do {
-            if let object = try context.fetch(request).first {
-                context.delete(object)
-                try context.save()
-            }
-        } catch {
-            print("Failed to delete tracker: \(error.localizedDescription)")
-        }
-    }
-
-    func controllerWillChangeContent(
-        _ controller: NSFetchedResultsController<any NSFetchRequestResult>
-    ) {
-    }
-
-    func controllerDidChangeContent(
-        _ controller: NSFetchedResultsController<NSFetchRequestResult>
-    ) {
-    }
-
-    func controller(
-        _ controller: NSFetchedResultsController<any NSFetchRequestResult>,
-        didChange anObject: Any,
-        at indexPath: IndexPath?,
-        for type: NSFetchedResultsChangeType,
-        newIndexPath: IndexPath?
-    ) {
-    }
-
-    func pinTracker(id: UUID) {
-        let request: NSFetchRequest<TrackerCD> = TrackerCD.fetchRequest()
-        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-
-        guard let tracker = try? context.fetch(request).first else { return }
-        tracker.isPinned = true
-        try? context.save()
-    }
-
-    func unpinTracker(id: UUID) {
-        let request: NSFetchRequest<TrackerCD> = TrackerCD.fetchRequest()
-        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-
-        guard let tracker = try? context.fetch(request).first else { return }
-        tracker.isPinned = false
-        try? context.save()
+        guard let object = fetchTrackerCD(id: id) else { return }
+        context.delete(object)
+        save()
     }
 
     func isTrackerPinned(id: UUID) -> Bool {
-        let request: NSFetchRequest<TrackerCD> = TrackerCD.fetchRequest()
-        request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
-        return (try? context.fetch(request).first?.isPinned) ?? false
+        fetchTrackerCD(id: id)?.isPinned ?? false
     }
 
-    func fetchTrackerCD(id: UUID) -> TrackerCD? {
-        let request: NSFetchRequest<TrackerCD> = TrackerCD.fetchRequest()
+    func pinTracker(id: UUID) {
+        setPin(true, for: id)
+    }
+
+    func unpinTracker(id: UUID) {
+        setPin(false, for: id)
+    }
+
+    func applyFilter(_ filter: TrackerFilter, date: Date) {
+        activeFilter = filter
+        filterDate = date
+        applyPredicates()
+    }
+
+    func applySearch(_ text: String) {
+        searchText = text
+        applyPredicates()
+    }
+
+    private func applyPredicates() {
+        var predicates: [NSPredicate] = []
+
+        if !searchText.isEmpty {
+            predicates.append(NSPredicate(format: "(title CONTAINS[c] %@) OR (category.title CONTAINS[c] %@)", searchText, searchText))
+        }
+
+        switch activeFilter {
+        case .all, .today:
+            break
+        case .completed:
+            let ids = RecordStore.shared.completedTodayIDs(date: filterDate)
+            predicates.append(ids.isEmpty
+                ? NSPredicate(value: false)
+                : NSPredicate(format: "id IN %@", ids as CVarArg))
+        case .uncompleted:
+            let ids = RecordStore.shared.completedTodayIDs(date: filterDate)
+            if !ids.isEmpty {
+                predicates.append(NSPredicate(format: "NOT (id IN %@)", ids as CVarArg))
+            }
+        }
+
+        fetchedResultsController.fetchRequest.predicate = predicates.isEmpty
+            ? nil
+            : NSCompoundPredicate(andPredicateWithSubpredicates: predicates)
+        try? fetchedResultsController.performFetch()
+    }
+
+// код ниже не работал потому что при подключении фильтра и поиска в одно и то же время предикат не срабатывал
+//    func applyFilter(_ filter: TrackerFilter, date: Date) {
+//        switch filter {
+//        case .all, .today:
+//            fetchedResultsController.fetchRequest.predicate = nil
+//        case .completed:
+//            let ids = RecordStore.shared.completedTodayIDs(date: date)
+//            fetchedResultsController.fetchRequest.predicate = ids.isEmpty
+//                ? NSPredicate(value: false)
+//                : NSPredicate(format: "id IN %@", ids as CVarArg)
+//        case .uncompleted:
+//            let ids = RecordStore.shared.completedTodayIDs(date: date)
+//            fetchedResultsController.fetchRequest.predicate = ids.isEmpty
+//                ? nil
+//                : NSPredicate(format: "NOT (id IN %@)", ids as CVarArg)
+//        }
+//        try? fetchedResultsController.performFetch()
+//    }
+//
+//    func applySearch(_ text: String) {
+//        fetchedResultsController.fetchRequest.predicate = text.isEmpty
+//            ? nil
+//            : NSPredicate(format: "(title CONTAINS[c] %@) OR (category.title CONTAINS[c] %@)", text, text)
+//        try? fetchedResultsController.performFetch()
+//    }
+
+    private func setPin(_ isPinned: Bool, for id: UUID) {
+        guard let tracker = fetchTrackerCD(id: id) else { return }
+        tracker.isPinned = isPinned
+        save()
+    }
+
+    private func fetchCategoryCD(by id: UUID) -> CategoryCD? {
+        let request: NSFetchRequest<CategoryCD> = CategoryCD.fetchRequest()
         request.predicate = NSPredicate(format: "id == %@", id as CVarArg)
         request.fetchLimit = 1
         return try? context.fetch(request).first
     }
 
+    func controllerDidChangeContent(_ controller: NSFetchedResultsController<NSFetchRequestResult>) {
+        onDataChanged?()
+    }
+
     @discardableResult
-    func updateTracker(_ vm: TrackerVM, categoryID: UUID) -> Bool {
-        guard let trackerCD = fetchTrackerCD(id: vm.id) else { return false }
-
-        let fetchRequest: NSFetchRequest<CategoryCD> = CategoryCD.fetchRequest()
-        fetchRequest.predicate = NSPredicate(format: "id == %@", categoryID as CVarArg)
-        fetchRequest.fetchLimit = 1
-
+    private func save() -> Bool {
         do {
-            guard let category = try context.fetch(fetchRequest).first else { return false }
-            trackerCD.title = vm.title
-            trackerCD.emoji = vm.emoji
-            trackerCD.color = vm.color
-            trackerCD.category = category
-            trackerCD.schedule = vm.schedule.map { $0.rawValue } as NSArray
             try context.save()
             return true
         } catch {
-            print("Failed to update tracker: \(error.localizedDescription)")
+            print("TrackerStore: failed to save — \(error.localizedDescription)")
             return false
         }
-    }
-
-    func applyFilter(_ filter: TrackerFilter, date: Date) {
-        switch filter {
-        case .all:
-            fetchedResultsController.fetchRequest.predicate = nil
-
-        case .today:
-            fetchedResultsController.fetchRequest.predicate = nil
-
-        case .completed:
-            let ids = RecordStore.shared.completedTodayIDs(date: date)
-            fetchedResultsController.fetchRequest.predicate = ids.isEmpty
-                ? NSPredicate(value: false)
-                : NSPredicate(format: "id IN %@", ids as CVarArg)
-
-        case .uncompleted:
-            let ids = RecordStore.shared.completedTodayIDs(date: date)
-            fetchedResultsController.fetchRequest.predicate = ids.isEmpty
-                ? nil
-                : NSPredicate(format: "NOT (id IN %@)", ids as CVarArg)
-        }
-
-        try? fetchedResultsController.performFetch()
     }
 }
 

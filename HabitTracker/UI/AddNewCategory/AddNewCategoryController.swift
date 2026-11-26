@@ -10,7 +10,7 @@ import SnapKit
 
 final class AddNewCategoryController: UIViewController {
 
-    private let viewModel = AddNewCategoryViewModel()
+    private let viewModel: AddNewCategoryViewModelProtocol = AddNewCategoryViewModel()
 
     private let categoryToEdit: CategoryVM?
 
@@ -54,23 +54,24 @@ final class AddNewCategoryController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .white
         setupConstraints()
-        
+        setupHideKeyboardOnTap()
+
         if let category = categoryToEdit {
             title = NSLocalizedString("Edit Category", comment: "")
             textView.text = category.title
         } else {
             title = NSLocalizedString("Add Category", comment: "")
         }
-        
+
         textView.addTarget(self, action: #selector(textDidChange), for: .editingChanged)
-        
+
         doneButton.addAction(
             UIAction { [weak self] _ in
                 self?.saveCategory()
             },
             for: .touchUpInside
         )
-        
+
         updateDoneButtonAppearance()
     }
 
@@ -87,7 +88,7 @@ final class AddNewCategoryController: UIViewController {
         doneButton.isEnabled = !isEmpty
     }
 
-    func setupConstraints() {
+    private func setupConstraints() {
 
         view.addSubview(containerView)
         containerView.addSubview(textView)
@@ -111,42 +112,16 @@ final class AddNewCategoryController: UIViewController {
         }
     }
 
-//    private func saveCategory() {
-//        guard
-//            let title = textView.text?
-//                .trimmingCharacters(in: .whitespacesAndNewlines),
-//            !title.isEmpty
-//        else { return }
-//
-//        let newCategory = CategoryVM(
-//            id: UUID(),
-//            title: title
-//        )
-//
-//        let created = CategoryStore.shared.createCategory(newCategory)
-//
-//        if created {
-//            navigationController?.popViewController(animated: true)
-//        }
-//    }
-
     private func saveCategory() {
-        guard
-            let title = textView.text?
-                .trimmingCharacters(in: .whitespacesAndNewlines),
-            !title.isEmpty
-        else { return }
+        guard let title = textView.text?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+              !title.isEmpty else { return }
 
         if let category = categoryToEdit {
-            CategoryStore.shared.updateCategory(id: category.id, newTitle: title)
-            navigationController?.popViewController(animated: true)
+            viewModel.updateCategory(category, newTitle: title)
         } else {
-            let newCategory = CategoryVM(id: UUID(), title: title)
-            let created = CategoryStore.shared.createCategory(newCategory)
-
-            if created {
-                navigationController?.popViewController(animated: true)
-            }
+            viewModel.createCategory(title: title)
         }
+        navigationController?.popViewController(animated: true)
     }
 }

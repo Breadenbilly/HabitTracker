@@ -7,7 +7,7 @@
 
 import Foundation
 
-final class CategorySelectionViewModel {
+final class CategorySelectionViewModel: CategorySelectionViewModelProtocol  {
 
     private let store: CategoryStore
 
@@ -33,6 +33,11 @@ final class CategorySelectionViewModel {
     func selectCategory(at index: Int) {
         selectedCategoryIndex = index
         onChange?()
+    }
+    
+    func deleteCategory(_ id: UUID) {
+        store.deleteCategory(id: id)
+        load()
     }
 
     func isSelected(at index: Int) -> Bool {

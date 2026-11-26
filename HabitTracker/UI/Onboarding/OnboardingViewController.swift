@@ -12,7 +12,7 @@ final class OnboardingViewController: UIViewController {
     private let labelText: String
     private let imageName: String
 
-    private let backgroundImageView : UIImageView = {
+    private let backgroundImageView: UIImageView = {
         let imageView = UIImageView()
         imageView.contentMode = .scaleAspectFill
         imageView.clipsToBounds = true
@@ -62,17 +62,17 @@ final class OnboardingViewController: UIViewController {
         view.addSubview(label)
         view.addSubview(button)
 
-        backgroundImageView.snp.makeConstraints { (make) in
+        backgroundImageView.snp.makeConstraints { make in
             make.edges.equalToSuperview()
         }
 
-        label.snp.makeConstraints { (make) in
+        label.snp.makeConstraints { make in
             make.centerX.equalToSuperview()
             make.centerY.equalToSuperview().offset(60)
             make.leading.trailing.equalToSuperview().inset(16)
         }
 
-        button.snp.makeConstraints { (make) in
+        button.snp.makeConstraints { make in
             make.height.equalTo(60)
             make.leading.trailing.equalToSuperview().inset(20)
             make.bottom.equalToSuperview().inset(80)

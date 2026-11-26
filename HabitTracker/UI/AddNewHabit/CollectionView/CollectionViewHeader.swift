@@ -15,7 +15,6 @@ final class CollectionViewHeader: UICollectionReusableView {
     private let headerLabel: UILabel = {
         let label = UILabel()
         label.font = UIFont.systemFont(ofSize: 19, weight: .bold)
-        label.textAlignment = .left
         label.textColor = .label
         label.textAlignment = .left
         return label
@@ -35,6 +34,6 @@ final class CollectionViewHeader: UICollectionReusableView {
     }
 
     func configure(title: String) {
-            headerLabel.text = title
-        }
+        headerLabel.text = title
+    }
 }
